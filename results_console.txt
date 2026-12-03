@@ -1,0 +1,79 @@
+Data: 400 appointments, 91 no-shows (22.8%)
+Split (seed 42, stratified): 280 train (22.9% no-show) / 120 test (22.5% no-show)
+
+=== How the settings were chosen (training rows only, 5-fold CV x 10) ===
+              features   weighting  depth  CV accuracy  CV $ per appt
+        all 7 features       equal      2        0.804         -20.61
+        all 7 features       equal      3        0.807         -18.60
+        all 7 features       equal      4        0.815         -18.45
+        all 7 features       equal      5        0.813         -17.42
+        all 7 features no-shows x2      2        0.811         -16.59
+        all 7 features no-shows x2      3        0.794         -16.59
+        all 7 features no-shows x2      4        0.794         -16.69
+        all 7 features no-shows x2      5        0.795         -17.34
+6, no appointment_hour       equal      2        0.804         -20.61
+6, no appointment_hour       equal      3        0.806         -18.62
+6, no appointment_hour       equal      4        0.819         -18.17
+6, no appointment_hour       equal      5        0.819         -17.06
+6, no appointment_hour no-shows x2      2        0.811         -16.59
+6, no appointment_hour no-shows x2      3        0.794         -16.59
+6, no appointment_hour no-shows x2      4        0.796         -16.44
+6, no appointment_hour no-shows x2      5        0.799         -16.95
+training-row baseline (hold everything): $-27.43 per appt
+
+=== v1 tree: depth 3, min 5 appointments per leaf, no-shows weighted x2, features ['prior_no_shows', 'sms_reminder', 'lead_time_days', 'distance_miles', 'new_patient', 'age'] ===
+|--- sms_reminder <= 0.50
+|   |--- prior_no_shows <= 0.50
+|   |   |--- lead_time_days <= 22.50
+|   |   |   |--- class: show
+|   |   |--- lead_time_days >  22.50
+|   |   |   |--- class: no-show
+|   |--- prior_no_shows >  0.50
+|   |   |--- lead_time_days <= 11.50
+|   |   |   |--- class: no-show
+|   |   |--- lead_time_days >  11.50
+|   |   |   |--- class: no-show
+|--- sms_reminder >  0.50
+|   |--- prior_no_shows <= 1.50
+|   |   |--- age <= 18.50
+|   |   |   |--- class: show
+|   |   |--- age >  18.50
+|   |   |   |--- class: show
+|   |--- prior_no_shows >  1.50
+|   |   |--- age <= 39.50
+|   |   |   |--- class: no-show
+|   |   |--- age >  39.50
+|   |   |   |--- class: show
+
+leaves, with real (unweighted) training counts:
+ leaf                                                                     path  train appts  no-shows no-show rate             v1 says
+    3 sms_reminder <= 0.5 and prior_no_shows <= 0.5 and lead_time_days <= 22.5           47         4           9%        show -> hold
+    4  sms_reminder <= 0.5 and prior_no_shows <= 0.5 and lead_time_days > 22.5            9         6          67% no-show -> overbook
+    6  sms_reminder <= 0.5 and prior_no_shows > 0.5 and lead_time_days <= 11.5           42        21          50% no-show -> overbook
+    7   sms_reminder <= 0.5 and prior_no_shows > 0.5 and lead_time_days > 11.5           20        18          90% no-show -> overbook
+   10             sms_reminder > 0.5 and prior_no_shows <= 1.5 and age <= 18.5           13         4          31%        show -> hold
+   11              sms_reminder > 0.5 and prior_no_shows <= 1.5 and age > 18.5          126         1           1%        show -> hold
+   13              sms_reminder > 0.5 and prior_no_shows > 1.5 and age <= 39.5           11         8          73% no-show -> overbook
+   14               sms_reminder > 0.5 and prior_no_shows > 1.5 and age > 39.5           12         2          17%        show -> hold
+feature importance: prior_no_shows 0.38, sms_reminder 0.34, lead_time_days 0.15, age 0.13
+not used by the tree: distance_miles, new_patient
+
+=== Test appointments (120, never used in fitting) ===
+                     TN  FP  FN  TP  accuracy  precision  recall
+baseline (hold all)  93   0  27   0     0.775        NaN   0.000
+v1                   79  14   6  21     0.833      0.600   0.778
+baseline precision is undefined: it never predicts a no-show
+v1 accuracy: training 0.857, test 0.833 (gap +0.024)
+
+=== Decision rule on the two upcoming appointments ===
+D: leaf 7 (sms_reminder <= 0.5 and prior_no_shows > 0.5 and lead_time_days > 11.5); 20 training appts in this leaf, 18 no-show(s) (90%) -> OVERBOOK
+E: leaf 11 (sms_reminder > 0.5 and prior_no_shows <= 1.5 and age > 18.5); 126 training appts in this leaf, 1 no-show(s) (1%) -> HOLD
+
+=== Value on the test appointments ===
+baseline (hold every slot): total $-3,240, $-27.00 per appointment
+v1 (overbook predicted no-shows): total $-1,560, $-13.00 per appointment
+v1 better by $14.00 per appointment
+per year at 20,000 appointments (ASSUMPTION: 80 a day x 250 days): baseline $-540,000, v1 $-260,000, difference $280,000
+v1 overbooks 35 of 120 test slots: 21 filled a no-show, 14 double-booked a patient who came
+
+Wrote results/tree.png, results/test_predictions.csv, results/test_scores.csv
